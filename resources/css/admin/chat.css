@@ -6,7 +6,7 @@
     --chat-border: #e2e8f0;
     --chat-topbar-height: var(--admin-topbar-height, 64px);
     --chat-sidebar-width: 300px;
-    --chat-context-width: clamp(310px, 25vw, 370px);
+    --chat-context-width: clamp(260px, 20vw, 320px);
     position: relative;
     display: grid;
     grid-template-columns: var(--chat-sidebar-width) minmax(0, 1fr);
