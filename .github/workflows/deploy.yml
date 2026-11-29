@@ -14,26 +14,37 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Checkout source code
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      # 2. Validate deploy path secrets
-      - name: Validate deploy paths
+      # 0. Check if hosting secrets are configured
+      - name: Check deploy config
+        id: config
         env:
+          HOST: ${{ secrets.HOST }}
           HOME_DIR: ${{ secrets.HOME_DIR }}
           APP_DIR: ${{ secrets.APP_DIR }}
           PUBLIC_DIR: ${{ secrets.PUBLIC_DIR }}
         run: |
+          if [ -z "${HOST:-}" ]; then
+            echo "::notice::HOST secret is not configured yet. Skipping deployment."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
           for var in HOME_DIR APP_DIR PUBLIC_DIR; do
             if [ -z "${!var:-}" ]; then
               echo "::error::Missing $var secret. Set HOME_DIR, APP_DIR, and PUBLIC_DIR in repository Actions secrets."
               exit 1
             fi
           done
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
 
-      # 3. Prepare SSH private key
+      # 1. Checkout source code
+      - name: Checkout
+        if: steps.config.outputs.enabled == 'true'
+        uses: actions/checkout@v4
+
+      # 2. Prepare SSH private key
       - name: Prepare SSH key
+        if: steps.config.outputs.enabled == 'true'
         env:
           SSH_PRIVATE_KEY_B64: ${{ secrets.SSH_PRIVATE_KEY_B64 }}
         run: |
@@ -65,6 +76,7 @@ jobs:
 
       # 3. Setup Node.js
       - name: Setup Node.js
+        if: steps.config.outputs.enabled == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -72,10 +84,12 @@ jobs:
 
       # 4. Install frontend dependencies
       - name: Install npm dependencies
+        if: steps.config.outputs.enabled == 'true'
         run: npm ci
 
       # 5. Build frontend
       - name: Build frontend
+        if: steps.config.outputs.enabled == 'true'
         env:
           VITE_PUSHER_APP_KEY: ${{ secrets.VITE_PUSHER_APP_KEY }}
           VITE_PUSHER_APP_CLUSTER: ${{ secrets.VITE_PUSHER_APP_CLUSTER }}
@@ -83,12 +97,14 @@ jobs:
 
       # 6. Prepare build directory
       - name: Prepare build
+        if: steps.config.outputs.enabled == 'true'
         run: |
           mkdir -p deploy_build
           cp -R public/build/. deploy_build/
 
       # 7. Prepare public static files
       - name: Prepare public assets
+        if: steps.config.outputs.enabled == 'true'
         run: |
           mkdir -p deploy_public
           cp -R public/. deploy_public/
@@ -96,6 +112,7 @@ jobs:
 
       # Package the checked-out source without production data
       - name: Prepare Laravel source
+        if: steps.config.outputs.enabled == 'true'
         run: |
           mkdir -p deploy_source
           git archive --format=tar.gz --output=deploy_source/source.tar.gz HEAD -- . \
@@ -106,6 +123,7 @@ jobs:
 
       # Upload backend source; the hosting does not need a Git checkout
       - name: Upload Laravel source
+        if: steps.config.outputs.enabled == 'true'
         uses: appleboy/scp-action@v1
         with:
           host: ${{ secrets.HOST }}
@@ -118,6 +136,7 @@ jobs:
 
       # 8. Upload frontend build
       - name: Upload build
+        if: steps.config.outputs.enabled == 'true'
         uses: appleboy/scp-action@v1
         with:
           host: ${{ secrets.HOST }}
@@ -130,6 +149,7 @@ jobs:
 
       # 9. Upload public static files
       - name: Upload public assets
+        if: steps.config.outputs.enabled == 'true'
         uses: appleboy/scp-action@v1
         with:
           host: ${{ secrets.HOST }}
@@ -142,6 +162,7 @@ jobs:
 
       # 10. Deploy Laravel
       - name: Deploy Laravel
+        if: steps.config.outputs.enabled == 'true'
         uses: appleboy/ssh-action@v1
         with:
           host: ${{ secrets.HOST }}
