@@ -1,0 +1,40 @@
+name: Sync to Client Repos
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  sync:
+    if: github.repository == 'phamchinh2004/assignment_2_php_3'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout parent
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Push to client repos
+        env:
+          SYNC_PAT: ${{ secrets.SYNC_PAT }}
+          CLIENT_REPOS: ${{ secrets.CLIENT_REPOS }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${SYNC_PAT:-}" ]; then
+            echo "::error::Missing SYNC_PAT secret."
+            exit 1
+          fi
+
+          if [ -z "${CLIENT_REPOS:-}" ]; then
+            echo "CLIENT_REPOS is empty. Nothing to sync."
+            exit 0
+          fi
+
+          for repo in $(printf '%s' "$CLIENT_REPOS" | tr ',' '\n' | tr -d '\r' | sed '/^[[:space:]]*$/d'); do
+            echo "=== Syncing $repo ==="
+            git push "https://x-access-token:${SYNC_PAT}@github.com/${repo}.git" HEAD:main
+          done

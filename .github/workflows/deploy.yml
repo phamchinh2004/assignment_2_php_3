@@ -18,7 +18,21 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # 2. Prepare SSH private key
+      # 2. Validate deploy path secrets
+      - name: Validate deploy paths
+        env:
+          HOME_DIR: ${{ secrets.HOME_DIR }}
+          APP_DIR: ${{ secrets.APP_DIR }}
+          PUBLIC_DIR: ${{ secrets.PUBLIC_DIR }}
+        run: |
+          for var in HOME_DIR APP_DIR PUBLIC_DIR; do
+            if [ -z "${!var:-}" ]; then
+              echo "::error::Missing $var secret. Set HOME_DIR, APP_DIR, and PUBLIC_DIR in repository Actions secrets."
+              exit 1
+            fi
+          done
+
+      # 3. Prepare SSH private key
       - name: Prepare SSH key
         env:
           SSH_PRIVATE_KEY_B64: ${{ secrets.SSH_PRIVATE_KEY_B64 }}
@@ -99,7 +113,7 @@ jobs:
           port: ${{ secrets.PORT }}
           key_path: github_actions_key
           source: "deploy_source/source.tar.gz"
-          target: "/home/tiktosho/deploy_source"
+          target: "${{ secrets.HOME_DIR }}/deploy_source"
           strip_components: 1
 
       # 8. Upload frontend build
@@ -111,7 +125,7 @@ jobs:
           port: ${{ secrets.PORT }}
           key_path: github_actions_key
           source: "deploy_build/*"
-          target: "/home/tiktosho/deploy_build"
+          target: "${{ secrets.HOME_DIR }}/deploy_build"
           strip_components: 1
 
       # 9. Upload public static files
@@ -123,7 +137,7 @@ jobs:
           port: ${{ secrets.PORT }}
           key_path: github_actions_key
           source: "deploy_public/*"
-          target: "/home/tiktosho/deploy_public"
+          target: "${{ secrets.HOME_DIR }}/deploy_public"
           strip_components: 1
 
       # 10. Deploy Laravel
@@ -137,13 +151,17 @@ jobs:
           script: |
             set -e
 
-            cd /home/tiktosho/tiktokshop
+            HOME_DIR="${{ secrets.HOME_DIR }}"
+            APP_DIR="${{ secrets.APP_DIR }}"
+            PUBLIC_DIR="${{ secrets.PUBLIC_DIR }}"
+
+            cd "$APP_DIR"
 
             echo "=== Update Laravel source ==="
             test -f .env
-            test -f /home/tiktosho/deploy_source/source.tar.gz
-            tar -tzf /home/tiktosho/deploy_source/source.tar.gz > /dev/null
-            tar -xzf /home/tiktosho/deploy_source/source.tar.gz --no-same-owner --no-same-permissions
+            test -f "$HOME_DIR/deploy_source/source.tar.gz"
+            tar -tzf "$HOME_DIR/deploy_source/source.tar.gz" > /dev/null
+            tar -xzf "$HOME_DIR/deploy_source/source.tar.gz" --no-same-owner --no-same-permissions
 
             mkdir -p storage/framework/cache/data storage/framework/sessions \
               storage/framework/views storage/framework/testing storage/logs bootstrap/cache
@@ -155,35 +173,35 @@ jobs:
             php artisan migrate --force
 
             echo "=== Update public static files ==="
-            rm -f /home/tiktosho/deploy_public/index.php /home/tiktosho/deploy_public/.htaccess
+            rm -f "$HOME_DIR/deploy_public/index.php" "$HOME_DIR/deploy_public/.htaccess"
             preserve_dir=$(mktemp -d)
-            if [ -f /home/tiktosho/public_html/index.php ]; then
-              cp -p /home/tiktosho/public_html/index.php "$preserve_dir/index.php"
+            if [ -f "$PUBLIC_DIR/index.php" ]; then
+              cp -p "$PUBLIC_DIR/index.php" "$preserve_dir/index.php"
             fi
-            if [ -f /home/tiktosho/public_html/.htaccess ]; then
-              cp -p /home/tiktosho/public_html/.htaccess "$preserve_dir/.htaccess"
+            if [ -f "$PUBLIC_DIR/.htaccess" ]; then
+              cp -p "$PUBLIC_DIR/.htaccess" "$preserve_dir/.htaccess"
             fi
-            cp -R /home/tiktosho/deploy_public/. /home/tiktosho/public_html/
+            cp -R "$HOME_DIR/deploy_public/." "$PUBLIC_DIR/"
             if [ -f "$preserve_dir/index.php" ]; then
-              cp -p "$preserve_dir/index.php" /home/tiktosho/public_html/index.php
+              cp -p "$preserve_dir/index.php" "$PUBLIC_DIR/index.php"
             fi
             if [ -f "$preserve_dir/.htaccess" ]; then
-              cp -p "$preserve_dir/.htaccess" /home/tiktosho/public_html/.htaccess
+              cp -p "$preserve_dir/.htaccess" "$PUBLIC_DIR/.htaccess"
             fi
             rm -rf "$preserve_dir"
 
             echo "=== Link public storage ==="
-            if [ -e /home/tiktosho/public_html/storage ] && [ ! -L /home/tiktosho/public_html/storage ]; then
-              echo "ERROR: /home/tiktosho/public_html/storage exists and is not a symlink"
+            if [ -e "$PUBLIC_DIR/storage" ] && [ ! -L "$PUBLIC_DIR/storage" ]; then
+              echo "ERROR: $PUBLIC_DIR/storage exists and is not a symlink"
               exit 1
             fi
-            ln -sfn /home/tiktosho/tiktokshop/storage/app/public /home/tiktosho/public_html/storage
+            ln -sfn "$APP_DIR/storage/app/public" "$PUBLIC_DIR/storage"
 
             echo "=== Update frontend build ==="
-            rm -rf /home/tiktosho/tiktokshop/public/build
-            cp -R /home/tiktosho/deploy_build /home/tiktosho/tiktokshop/public/build
-            rm -rf /home/tiktosho/public_html/build
-            mv /home/tiktosho/deploy_build /home/tiktosho/public_html/build
+            rm -rf "$APP_DIR/public/build"
+            cp -R "$HOME_DIR/deploy_build" "$APP_DIR/public/build"
+            rm -rf "$PUBLIC_DIR/build"
+            mv "$HOME_DIR/deploy_build" "$PUBLIC_DIR/build"
           
             echo "=== Clear Laravel cache ==="
             php artisan optimize:clear
