@@ -34,7 +34,8 @@ jobs:
             exit 0
           fi
 
-          for repo in $(printf '%s' "$CLIENT_REPOS" | tr ',' '\n' | tr -d '\r' | sed '/^[[:space:]]*$/d'); do
+          for raw_repo in $(printf '%s' "$CLIENT_REPOS" | tr ',' '\n' | tr -d '\r' | sed '/^[[:space:]]*$/d'); do
+            repo=$(printf '%s' "$raw_repo" | sed -E 's#^https?://github\.com/##; s#\.git/?$##; s#/$##')
             echo "=== Syncing $repo ==="
             git push "https://x-access-token:${SYNC_PAT}@github.com/${repo}.git" HEAD:main
           done
