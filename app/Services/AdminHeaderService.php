@@ -61,7 +61,15 @@ class AdminHeaderService
             $user,
             config('authorization.capabilities.order_reports_view')
         )
-            ? OrderReport::query()->where('status', 'pending')->count()
+            ? OrderReport::query()
+                ->where('status', 'pending')
+                ->whereHas('frozenOrder', function ($query) {
+                    $query->where(function ($statusQuery) {
+                        $statusQuery->whereNull('status')
+                            ->orWhere('status', '!=', 'completed');
+                    });
+                })
+                ->count()
             : 0;
 
         $bugReportCount = $this->authorization->isSuperuser($user)

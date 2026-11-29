@@ -111,6 +111,7 @@ class ChatReadStateTest extends TestCase
         });
         Schema::create('order_reports', function (Blueprint $table) {
             $table->id();
+            $table->unsignedBigInteger('frozen_order_id')->nullable();
             $table->string('status');
         });
         Schema::create('bug_reports', function (Blueprint $table) {
@@ -128,6 +129,7 @@ class ChatReadStateTest extends TestCase
         Schema::create('frozen_orders', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('user_id');
+            $table->string('status')->nullable();
             $table->boolean('is_frozen')->default(true);
             $table->decimal('penalty_amount', 10, 2)->nullable();
         });
